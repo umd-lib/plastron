@@ -1,34 +1,24 @@
-from argparse import Namespace
-
-import httpretty
+import responses
 from rdflib import Graph
 
-from plastron.cli.commands.list import Command
+from plastron.cli import plastron_command
 
 
-@httpretty.activate
-def test_list_command(capsys, datadir, plastron_context, simulate_repo):
-    graph = Graph().parse(file=(datadir / 'graph.ttl').open())
+@responses.activate
+def test_list_command(cli_runner, config_file_name, shared_datadir, simulate_repo):
+    graph = Graph().parse(file=(shared_datadir / 'graph.ttl').open())
     simulate_repo(graph)
-    args = Namespace(long=False, uris=['/container'], delegated_user=None)
-    plastron_context.args = args
-    cmd = Command(context=plastron_context)
-    cmd(args)
-    captured = capsys.readouterr()
-    assert len(captured.out.splitlines()) == 2
-    assert 'http://localhost:9999/container/1\n' in captured.out
-    assert 'http://localhost:9999/container/2\n' in captured.out
+    result = cli_runner.invoke(plastron_command, ['-c', config_file_name, 'ls', '/container'])
+    assert len(result.stdout.splitlines()) == 2
+    assert 'http://example.com/fcrepo/rest/container/1\n' in result.stdout
+    assert 'http://example.com/fcrepo/rest/container/2\n' in result.stdout
 
 
-@httpretty.activate
-def test_list_long_command(capsys, datadir, plastron_context, simulate_repo):
-    graph = Graph().parse(file=(datadir / 'graph.ttl').open())
+@responses.activate
+def test_list_long_command(cli_runner, config_file_name, shared_datadir, simulate_repo):
+    graph = Graph().parse(file=(shared_datadir / 'graph.ttl').open())
     simulate_repo(graph)
-    args = Namespace(long=True, uris=['/container'], delegated_user=None)
-    plastron_context.args = args
-    cmd = Command(context=plastron_context)
-    cmd(args)
-    captured = capsys.readouterr()
-    assert len(captured.out.splitlines()) == 2
-    assert 'http://localhost:9999/container/1 Foobar\n' in captured.out
-    assert 'http://localhost:9999/container/2 Moonpig\n' in captured.out
+    result = cli_runner.invoke(plastron_command, ['-c', config_file_name, 'ls', '--long', '/container'])
+    assert len(result.stdout.splitlines()) == 2
+    assert 'http://example.com/fcrepo/rest/container/1 Foobar\n' in result.stdout
+    assert 'http://example.com/fcrepo/rest/container/2 Moonpig\n' in result.stdout

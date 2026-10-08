@@ -1,7 +1,11 @@
 import logging
-from argparse import FileType, Namespace
+from collections.abc import Generator, Iterable
+from typing import Any, TextIO
 
-from plastron.cli.commands import BaseCommand
+import click
+
+from plastron.cli import option, argument
+from plastron.cli.utils import clean_lines
 from plastron.jobs import ItemLog
 from plastron.jobs.updatejob import UpdateJob
 from plastron.models import get_model_from_name
@@ -10,84 +14,69 @@ from plastron.utils import parse_predicate_list
 logger = logging.getLogger(__name__)
 
 
-def configure_cli(subparsers):
-    parser = subparsers.add_parser(name='update', description='Update objects in the repository')
-    parser.add_argument(
-        '-u',
-        '--update-file',
-        help='Path to SPARQL Update file to apply',
-        type=FileType(mode='r'),
-        action='store',
-        required=True,
+@click.command(help='Update objects in the repository')
+@click.option(
+    '-u',
+    '--update-file',
+    help='Path to SPARQL Update file to apply',
+    type=click.File(mode='r'),
+    required=True,
+)
+@option.recursive()
+@option.dry_run()
+@option.use_transactions()
+@click.option('--validate', is_flag=True, help='Validate before updating.')
+@option.model_name(help='Content model to use for validation.')
+@click.option('--completed', help='File recording the URIs of updated resources.')
+@option.uris_file()
+@argument.uris()
+@click.help_option('-h', '--help')
+@click.pass_context
+def update_command(
+    ctx: click.Context,
+    update_file: TextIO,
+    recursive: str | None,
+    dry_run: bool,
+    use_transactions: bool,
+    validate: bool,
+    model_name: str | None,
+    completed: str,
+    uris_file: Iterable[str] | None,
+    uris: list[str],
+):
+    if validate and model_name is None:
+        raise RuntimeError('Model must be provided when performing validation')
+
+    ctx.obj.client.test_connection()
+
+    # Retrieve the model to use for validation
+    model_class = get_model_from_name(model_name) if model_name else None
+
+    sparql_update = update_file.read().encode('utf-8')
+
+    if dry_run:
+        logger.info('Dry run enabled, no actual updates will take place')
+
+    if completed and not dry_run:
+        completed_log = ItemLog(completed, ['uri', 'title', 'timestamp'], 'uri')
+    else:
+        completed_log = None
+
+    traverse = parse_predicate_list(recursive) if recursive is not None else []
+
+    update_job = UpdateJob(
+        repo=ctx.obj.repo,
+        uris=list(clean_lines(uris_file or [], uris)),
+        sparql_update=sparql_update,
+        model_class=model_class,
+        traverse=traverse,
+        completed=completed_log,
+        dry_run=dry_run,
+        use_transactions=use_transactions,
     )
-    parser.add_argument(
-        '-R', '--recursive', help='Update additional objects found by traversing the given predicate(s)', action='store'
-    )
-    parser.add_argument(
-        '-d', '--dry-run', help='Simulate an update without modifying the repository', action='store_true'
-    )
-    parser.add_argument(
-        '--no-transactions',
-        '--no-txn',
-        help='run the update without using transactions',
-        action='store_false',
-        dest='use_transactions',
-    )
-    parser.add_argument('--validate', help='validate before updating', action='store_true', dest='validate')
-    parser.add_argument(
-        '-m',
-        '--model',
-        help='The model class to use for validation (Item, Issue, Poster, or Letter)',
-        action='store',
-    )
-    parser.add_argument('--completed', help='file recording the URIs of updated resources', action='store')
-    parser.add_argument('-f', '--file', help='File containing a list of URIs to update', action='store')
-    parser.add_argument('uris', nargs='*', help='URIs of repository objects to update')
-    parser.set_defaults(cmd_name='update')
+    run(update_job.run())
 
 
-class Command(BaseCommand):
-    def __call__(self, args: Namespace):
-        self.context.client.test_connection()
-
-        if args.validate and args.model is None:
-            raise RuntimeError('Model must be provided when performing validation')
-
-        # Retrieve the model to use for validation
-        model_class = get_model_from_name(args.model) if args.model else None
-
-        sparql_update = args.update_file.read().encode('utf-8')
-
-        if args.dry_run:
-            logger.info('Dry run enabled, no actual updates will take place')
-
-        if args.completed and not args.dry_run:
-            completed_log = ItemLog(args.completed, ['uri', 'title', 'timestamp'], 'uri')
-        else:
-            completed_log = None
-
-        traverse = parse_predicate_list(args.recursive) if args.recursive is not None else []
-
-        uris = set()
-
-        if args.file:
-            try:
-                with open(args.file, 'r') as f:
-                    file_uris = [line.strip() for line in f if line.strip()]
-                uris = uris | set(file_uris)
-            except FileNotFoundError:
-                raise RuntimeError(f'File {args.file} not found')
-
-        if args.uris:
-            uris = uris | set(args.uris)
-
-        update_job = UpdateJob(
-            repo=self.context.repo,
-            uris=uris,
-            sparql_update=sparql_update,
-            model_class=model_class,
-            traverse=traverse,
-            completed=completed_log,
-            dry_run=args.dry_run,
-        )
-        self.run(update_job.run())
+def run(proc: Generator[dict[str, Any], None, dict[str, Any]]) -> dict[str, Any]:
+    result = yield from proc
+    return result

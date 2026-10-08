@@ -1,112 +1,38 @@
 import logging
-from argparse import SUPPRESS, Action, ArgumentError, Namespace
+from collections.abc import Iterator
+
+import click
+from rdflib import URIRef
 
 from plastron.cli.authorization import (
     AuthorizationOperation,
     apply_authorization_operations,
     format_agent,
-    parse_agents,
+    parse_urirefs,
 )
-from plastron.cli.commands import BaseCommand
-from plastron.models.acl import ACL, AccessMode
-from plastron.repo import ACLResource, RepositoryError, RepositoryResource
+from plastron.models.acl import AccessMode, ACL
+from plastron.repo import RepositoryResource, RepositoryError
 
 logger = logging.getLogger(__name__)
 
-class AgentAction(Action):
-    def __init__(self, option_strings, dest, mode: str, op: str, **kwargs):
-        self.mode = AccessMode[mode.upper()]
-        self.op = op
-        super().__init__(option_strings, dest, **kwargs)
 
-    def __call__(self, parser, namespace, values, option_string=None):
-        values = list(values)
-        if getattr(namespace, 'path', None) is None and values and values[-1].startswith('/'):
-            namespace.path = values.pop()
+def display_authorizations(resource: RepositoryResource, direct_only: bool):
+    if direct_only:
+        acl_resource = resource.get_acl()
+        parent_resource = None
+    else:
+        acl_resource, parent_resource = resource.get_effective_acl()
 
-        if not values:
-            raise ArgumentError(self, 'at least one agent must be specified')
+    if acl_resource is None:
+        logger.info(f'No ACL found at {resource.acl_url}')
+        return
 
-        try:
-            agents = parse_agents(values)
-        except (KeyError, ValueError) as e:
-            raise ArgumentError(self, str(e)) from e
-
-        operations = getattr(namespace, self.dest, None)
-        if operations is None:
-            operations = []
-
-        operations.append(AuthorizationOperation(self.mode, self.op, agents))
-        setattr(namespace, self.dest, operations)
-
-
-def configure_cli(subparsers):
-    parser = subparsers.add_parser(name='authorize', description='Create or update a resource ACL')
-    parser.add_argument('path', nargs='?', default=SUPPRESS, help='path or URI of the resource to authorize')
-    listing = parser.add_mutually_exclusive_group()
-    listing.add_argument(
-        '--list-effective',
-        '--list',
-        '-l',
-        action='store_true',
-        dest='list_effective_authorizations',
-        help='list authorizations from the effective ACL',
-    )
-    listing.add_argument(
-        '--list-direct',
-        action='store_true',
-        dest='list_direct_authorizations',
-        help="list authorizations from the resource's direct ACL",
-    )
-
-    for mode in map(str, AccessMode):
-        for flag, op in ((f'--{mode}', 'add'), (f'--no-{mode}', 'remove')):
-            parser.add_argument(
-                flag,
-                action=AgentAction,
-                nargs='+',
-                dest='authorization_operations',
-                mode=mode,
-                op=op,
-                metavar='AGENT',
-                help=f'{op} {mode} authorization for one or more agents',
-            )
-
-    parser.set_defaults(cmd_name='authorize')
-
-
-def acl_source_path(resource: RepositoryResource, acl_resource: ACLResource) -> str:
-    if acl_resource.url is None:
-        return 'unknown'
-
-    acl_uri = str(acl_resource.url)
-    source_uri = acl_uri.removesuffix('/fcr:acl')
-    endpoint_uri = str(resource.repo.endpoint.url).rstrip('/')
-
-    if source_uri.startswith(endpoint_uri):
-        return source_uri.removeprefix(endpoint_uri) or '/'
-
-    return source_uri
-
-
-def display_authorizations(
-    acl_resource: ACLResource,
-    *,
-    inherited: bool = False,
-    source_path: str | None = None,
-):
-    if acl_resource.url is None:
-        raise RuntimeError('Unable to determine ACL URI')
-
-    acl_resource.read()
-    acl_obj = acl_resource.describe(ACL)
+    acl_obj = acl_resource.read().describe(ACL)
     authorizations = list(acl_obj.authorizations)
 
-    if inherited:
+    if parent_resource is not None:
         authorizations = [authorization for authorization in authorizations if len(authorization.default) > 0]
-
-    if inherited:
-        logger.info(f'Inherits authorization from {source_path}')
+        logger.info(f'Inherits authorizations from {parent_resource.url}')
 
     logger.info(f'ACL: {acl_resource.url}')
 
@@ -127,59 +53,79 @@ def display_authorizations(
             logger.info('  None')
 
 
-class Command(BaseCommand):
-    def __call__(self, args: Namespace):
-        operations = getattr(args, 'authorization_operations', None)
-        list_effective = getattr(args, 'list_effective_authorizations', False)
-        list_direct = getattr(args, 'list_direct_authorizations', False)
+def get_operations(op_specs: dict[str, list[URIRef]]) -> Iterator[AuthorizationOperation]:
+    for op_mode_pair, agents in op_specs.items():
+        if len(agents) == 0:
+            continue
+        op, mode = op_mode_pair.split('_', 1)
+        yield AuthorizationOperation(
+            mode=AccessMode[mode.upper()],
+            op=op,
+            agents=agents,
+        )
 
-        if (list_effective or list_direct) and operations:
-            raise RuntimeError('Cannot list authorizations and modify them in the same command')
 
-        if not (list_effective or list_direct) and not operations:
-            raise RuntimeError('At least one authorization option or listing option is required')
+def get_agents(_ctx: click.Context, _param: click.Parameter, value: str | None) -> list[URIRef]:
+    if value is None or value == '':
+        return []
+    return parse_urirefs(value)
 
-        path = getattr(args, 'path', None)
-        if path is None:
-            raise RuntimeError('Resource path is required')
 
-        resource = self.context.repo.get_resource(path)
+@click.command(help="Create or update a resource's ACL")
+@click.option(
+    '--list-effective',
+    '--list',
+    '-l',
+    is_flag=True,
+    help='List authorizations from the effective ACL for this resource.',
+)
+@click.option(
+    '--list-direct',
+    is_flag=True,
+    help="List authorizations from the this resource's direct ACL.",
+)
+@click.argument('path', help='Resource path or URI')
+@click.help_option('--help', '-h')
+@click.pass_context
+def authorize_command(
+    ctx: click.Context,
+    path: str,
+    list_effective: bool,
+    list_direct: bool,
+    **op_specs: list[URIRef],
+):
+    operations = list(get_operations(op_specs))
+    if (list_effective or list_direct) and operations:
+        raise RuntimeError('Cannot list authorizations and modify them in the same command')
 
-        if list_direct:
-            try:
-                acl_resource = resource.get_acl()
-            except RepositoryError as e:
-                raise RuntimeError(str(e)) from e
+    if not (list_effective or list_direct) and not operations:
+        raise RuntimeError('At least one authorization option or listing option is required')
 
-            if acl_resource is None:
-                logger.info(f'No ACL found at {str(resource.url).rstrip("/")}/fcr:acl')
-                return
+    resource: RepositoryResource = ctx.obj.repo.get_resource(path)
 
-            try:
-                display_authorizations(acl_resource)
-            except RepositoryError as e:
-                raise RuntimeError(str(e)) from e
+    try:
+        if list_direct or list_effective:
+            display_authorizations(resource, direct_only=list_direct)
+        else:
+            apply_authorization_operations(resource, operations)
 
-            return
+    except RepositoryError as e:
+        raise RuntimeError(str(e)) from e
 
-        if list_effective:
-            try:
-                direct_acl = resource.get_acl()
-                effective_acl = resource.get_effective_acl()
-            except RepositoryError as e:
-                raise RuntimeError(str(e)) from e
 
-            inherited = direct_acl is None
-
-            try:
-                display_authorizations(
-                    effective_acl,
-                    inherited=inherited,
-                    source_path=acl_source_path(resource, effective_acl) if inherited else None,
-                )
-            except RepositoryError as e:
-                raise RuntimeError(str(e)) from e
-
-            return
-
-        apply_authorization_operations(resource, operations)
+# dynamically generate the --{mode} and --no-{mode} options
+for mode_name in AccessMode.names():
+    click.option(
+        f'--{mode_name}',
+        f'add_{mode_name}',
+        callback=get_agents,
+        metavar='AGENTS',
+        help=f'Add {mode_name} authorization for AGENTS to the ACL for the resource.',
+    )(authorize_command)
+    click.option(
+        f'--no-{mode_name}',
+        f'remove_{mode_name}',
+        callback=get_agents,
+        metavar='AGENTS',
+        help=f'Remove {mode_name} authorization for AGENTS to the ACL for the resource.',
+    )(authorize_command)

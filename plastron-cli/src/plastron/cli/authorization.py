@@ -1,8 +1,9 @@
 import logging
-from collections.abc import Iterable, Sequence
-from typing import NamedTuple
+from collections.abc import Iterable
+from typing import NamedTuple, cast
 
 from rdflib import Literal, URIRef
+from rdflib.util import from_n3
 from urlobject import URLObject
 
 from plastron.client import ClientError
@@ -60,7 +61,7 @@ def parse_agents(values: Iterable[str]) -> list[URIRef]:
 
 def apply_authorization_operations(
     resource: RepositoryResource,
-    operations: Sequence[AuthorizationOperation],
+    operations: Iterable[AuthorizationOperation],
 ):
     if not operations:
         return
@@ -109,3 +110,16 @@ def apply_authorization_operations(
             authz_obj.default = URIRef(resource.url)
 
     acl_resource.update()
+
+
+def join_terms(terms: Iterable[URIRef | Literal], /, separator: str = ',') -> str:
+    return separator.join(t.n3(namespace_manager=namespace_manager) for t in terms)
+
+
+def parse_urirefs(value: str, *, ignore_extra: bool = False) -> list[URIRef]:
+    nodes = [from_n3(v.strip(), nsm=namespace_manager) for v in value.split(',')]
+    if ignore_extra:
+        return [node for node in nodes if isinstance(node, URIRef)]
+    if any(not isinstance(node, URIRef) for node in nodes):
+        raise ValueError('All values in the list must be URIs or CURIEs')
+    return cast(list[URIRef], nodes)

@@ -2,11 +2,11 @@ import logging
 import os.path
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import cached_property
 from http import HTTPStatus
 from math import inf
 from pathlib import Path
 from typing import TypeVar, Union
-from urllib.parse import urljoin
 from uuid import uuid4
 
 import yaml
@@ -203,39 +203,46 @@ class RepositoryResource:
     def headers(self):
         return self._headers
 
+    @cached_property
+    def acl_url(self) -> URLObject:
+        response = self._head()
+        if not response.ok:
+            raise RepositoryError(f'Unable to get ACL link for {self.url}', response=response)
+
+        acl_link = response.links.get('acl')
+        if acl_link is None:
+            raise RepositoryError(f'No ACL link found for {self.url}', response=response)
+
+        return self.url.relative(acl_link['url'])
+
     def get_acl(self) -> 'ACLResource | None':
-        try:
-            response = self._head()
-            if not response.ok:
-                raise RepositoryError(f'Unable to get ACL link for {self.url}', response=response)
+        """Returns an `ACLResource` for this resource's direct ACL, if it exists. If a
+        request to the `acl_url` returns a 404 response, indicating that the ACL does
+        not (yet) exist, returns `None`. On any other 4xx or 5xx HTTP responses, raises
+        a `RepositoryError`."""
 
-            acl_link = response.links.get('acl')
-            if acl_link is None:
-                return None
+        acl_resource = self.repo.get_resource(self.acl_url, ACLResource)
+        response = acl_resource._head()
 
-            acl_resource = ACLResource(repo=self.repo, path=urljoin(str(self.url), acl_link['url']))
-            response = acl_resource._head()
+        if response.status_code == HTTPStatus.NOT_FOUND:
+            return None
+        if not response.ok:
+            raise RepositoryError(f'Unable to read ACL {acl_resource.url}', response=response)
+        return acl_resource
 
-            if response.status_code == HTTPStatus.NOT_FOUND:
-                return None
-            if not response.ok:
-                raise RepositoryError(f'Unable to read ACL {acl_resource.url}', response=response)
-            return acl_resource
-        except RepositoryError:
-            raise
-        except Exception as e:
-            raise RepositoryError(f'Unable to get ACL for {self.url}: {e}') from e
-
-    def get_effective_acl(self) -> 'ACLResource':
+    def get_effective_acl(self) -> tuple['ACLResource', 'RepositoryResource']:
+        """Returns a tuple of an `ACLResource` and an `RepositoryResource`. The `ACLResource`
+        is the effective ACL for this resource, and the `RepositoryResource` is the resource
+        the `ACLResource` is directly linked from. If no ACL can be found anywhere in the path
+        hierarchy, raises a `RepositoryError`."""
         if acl := self.get_acl():
-            return acl
+            return acl, self
 
         for path in Path(self.path).parents:
-            parent_path = str(path)
-            parent_resource = self.repo.get_resource(parent_path)
+            parent_resource = self.repo.get_resource(str(path))
 
             if acl := parent_resource.get_acl():
-                return acl
+                return acl, parent_resource
 
         raise RepositoryError(f'Unable to determine effective ACL for {self.url}')
 

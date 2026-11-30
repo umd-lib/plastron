@@ -102,17 +102,21 @@ pipeline {
           python -m venv .venv
           . .venv/bin/activate
 
+          pip install --upgrade pip
+
           pip install \
-              -e './plastron-utils[test]' \
-              -e './plastron-client[test]' \
-              -e './plastron-rdf[test]' \
-              -e './plastron-messaging[test]' \
-              -e './plastron-models[test]' \
-              -e './plastron-repo[test]' \
-              -e './plastron-jobs[test]' \
-              -e './plastron-web[test]' \
-              -e './plastron-stomp[test]' \
-              -e './plastron-cli[test]'
+              -e . \
+              -e ./plastron-utils \
+              -e ./plastron-client \
+              -e ./plastron-rdf \
+              -e ./plastron-messaging \
+              -e ./plastron-models \
+              -e ./plastron-repo \
+              -e ./plastron-jobs \
+              -e ./plastron-web \
+              -e ./plastron-stomp \
+              -e ./plastron-cli \
+              --group dev
         '''
       }
     }
@@ -137,9 +141,6 @@ pipeline {
         sh '''
           . .venv/bin/activate
 
-          # Install ruff
-          pip install ruff
-
           # Run ruff
           # Send output to standard out for "Record compiler warnings and static analysis results"
           # post-build action
@@ -157,20 +158,6 @@ pipeline {
         }
       }
     }
-
-    stage('clean-workspace') {
-      steps {
-        // Change permissions of the workspace directory to world-writeable
-        // so Jenkins can delete it. This is needed, because files may be
-        // written to the directory from the Docker container as the "root"
-        // user, which Jenkins would not otherwise be able to clean up.
-        sh '''
-          chmod --recursive 777 $WORKSPACE
-        '''
-
-        cleanWs()
-      }
-    }
   }
 
   post {
@@ -178,6 +165,16 @@ pipeline {
       emailext to: "$DEFAULT_RECIPIENTS",
                subject: "$EMAIL_SUBJECT",
                body: "$EMAIL_CONTENT"
+
+      // Change permissions of the workspace directory to world-writeable
+      // so Jenkins can delete it. This is needed, because files may be
+      // written to the directory from the Docker container as the "root"
+      // user, which Jenkins would not otherwise be able to clean up.
+      sh '''
+        chmod --recursive 777 $WORKSPACE
+      '''
+
+      cleanWs()
     }
   }
 }

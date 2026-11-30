@@ -98,36 +98,13 @@ pipeline {
 
     stage('build') {
       steps {
-        sh '''
-          python -m venv .venv
-          . .venv/bin/activate
-
-          pip install --upgrade pip
-
-          pip install \
-              -e . \
-              -e ./plastron-utils \
-              -e ./plastron-client \
-              -e ./plastron-rdf \
-              -e ./plastron-messaging \
-              -e ./plastron-models \
-              -e ./plastron-repo \
-              -e ./plastron-jobs \
-              -e ./plastron-web \
-              -e ./plastron-stomp \
-              -e ./plastron-cli \
-              --group dev
-        '''
+        sh 'uv sync --all-packages --frozen'
       }
     }
 
     stage('test') {
       steps {
-        sh '''
-          . .venv/bin/activate
-
-          pytest -v --junitxml=reports/results.xml
-        '''
+        sh 'uv run pytest -v --junitxml=reports/results.xml'
       }
       post {
         always {
@@ -138,16 +115,12 @@ pipeline {
 
     stage('static-analysis') {
       steps {
-        sh '''
-          . .venv/bin/activate
-
-          # Run ruff
-          # Send output to standard out for "Record compiler warnings and static analysis results"
-          # post-build action
-          #
-          # Using "|| true" so that build will be considered successful, even if there are violations.
-          ruff check --output-format pylint . || true
-        '''
+        // Run ruff
+        // Send output to standard out for "Record compiler warnings and static analysis results"
+        // post-build action
+        //
+        // Using "|| true" so that build will be considered successful, even if there are violations.
+        sh 'uv run ruff check --output-format pylint . || true'
       }
       post {
         always {

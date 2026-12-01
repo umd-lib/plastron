@@ -4,8 +4,9 @@ Plastron uses the [pytest] test framework for its tests.
 
 ## Basic Testing
 
-Ensure that you have installed all the packages with the `[test]` extra, 
-as described in [README § Install for development].
+Ensure that you have installed the development dependency group, as described
+in [README § Install for development]. With pip, this is the root project's
+`dev` group; individual packages also define their own `dev` group.
 
 Run pytest:
 
@@ -31,7 +32,7 @@ pyenv install 3.9.13
 pyenv install 3.10.5
 ```
 
-Ensures that the `python3.X` shims will all work by setting the local python 
+Ensures that the `python3.X` shims will all work by setting the local python
 versions:
 
 ```bash
@@ -58,7 +59,7 @@ To test against a single version of Python, supply an `-e` argument:
 tox -e py38
 ```
 
-[README § Install for development]: index.md#install-for-development
+[README § Install for development]: index.md#Development
 [pytest]: https://pypi.org/project/pytest/
 [pyenv]: https://github.com/pyenv/pyenv
 [tox]: https://pypi.org/project/tox/

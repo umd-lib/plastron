@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 
 [manifest]
@@ -126,11 +126,11 @@ wheels = [
 
 [[package]]
 name = "certifi"
-version = "2026.7.22"
+version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a3/c2/24167ea9858356b47a87a50d39908bfdb72ceeefe0041586e704e5376b3a/certifi-2026.7.22.tar.gz", hash = "sha256:741e2c3b351ddf169a738da9f2c048608ff7f2c5cc02f1ebc6b118bb090d5d55", size = 138112, upload-time = "2026-07-22T03:35:12.644Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e", size = 128901, upload-time = "2026-11-20T23:37:49.522Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl", hash = "sha256:62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775", size = 136983, upload-time = "2026-07-22T03:35:11.276Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", size = 127913, upload-time = "2026-11-20T23:37:48.117Z" },
 ]
 
 [[package]]
@@ -1034,18 +1034,6 @@ cli = [
 stomp = [
     { name = "plastron-stomp" },
 ]
-test = [
-    { name = "plastron-cli", extra = ["test"] },
-    { name = "plastron-client", extra = ["test"] },
-    { name = "plastron-jobs", extra = ["test"] },
-    { name = "plastron-messaging", extra = ["test"] },
-    { name = "plastron-models", extra = ["test"] },
-    { name = "plastron-rdf", extra = ["test"] },
-    { name = "plastron-repo", extra = ["test"] },
-    { name = "plastron-stomp", extra = ["test"] },
-    { name = "plastron-utils", extra = ["test"] },
-    { name = "plastron-web", extra = ["test"] },
-]
 web = [
     { name = "plastron-web" },
 ]
@@ -1053,33 +1041,24 @@ web = [
 [package.metadata]
 requires-dist = [
     { name = "plastron-cli", marker = "extra == 'cli'", editable = "plastron-cli" },
-    { name = "plastron-cli", extras = ["test"], marker = "extra == 'test'", editable = "plastron-cli" },
     { name = "plastron-client", editable = "plastron-client" },
-    { name = "plastron-client", extras = ["test"], marker = "extra == 'test'", editable = "plastron-client" },
     { name = "plastron-jobs", editable = "plastron-jobs" },
-    { name = "plastron-jobs", extras = ["test"], marker = "extra == 'test'", editable = "plastron-jobs" },
     { name = "plastron-messaging", editable = "plastron-messaging" },
-    { name = "plastron-messaging", extras = ["test"], marker = "extra == 'test'", editable = "plastron-messaging" },
     { name = "plastron-models", editable = "plastron-models" },
-    { name = "plastron-models", extras = ["test"], marker = "extra == 'test'", editable = "plastron-models" },
     { name = "plastron-rdf", editable = "plastron-rdf" },
-    { name = "plastron-rdf", extras = ["test"], marker = "extra == 'test'", editable = "plastron-rdf" },
     { name = "plastron-repo", editable = "plastron-repo" },
-    { name = "plastron-repo", extras = ["test"], marker = "extra == 'test'", editable = "plastron-repo" },
     { name = "plastron-stomp", marker = "extra == 'stomp'", editable = "plastron-stomp" },
-    { name = "plastron-stomp", extras = ["test"], marker = "extra == 'test'", editable = "plastron-stomp" },
     { name = "plastron-utils", editable = "plastron-utils" },
-    { name = "plastron-utils", extras = ["test"], marker = "extra == 'test'", editable = "plastron-utils" },
     { name = "plastron-web", marker = "extra == 'web'", editable = "plastron-web" },
-    { name = "plastron-web", extras = ["test"], marker = "extra == 'test'", editable = "plastron-web" },
 ]
-provides-extras = ["cli", "stomp", "web", "test"]
+provides-extras = ["cli", "stomp", "web"]
 
 [[package]]
 name = "plastron-cli"
 source = { editable = "plastron-cli" }
 dependencies = [
     { name = "beautifulsoup4" },
+    { name = "certifi" },
     { name = "lxml" },
     { name = "pillow" },
     { name = "plastron-jobs" },
@@ -1092,8 +1071,8 @@ dependencies = [
     { name = "rdflib" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
@@ -1102,7 +1081,8 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4" },
-    { name = "lxml", specifier = "<6.0" },
+    { name = "certifi", specifier = ">=2026.10.19" },
+    { name = "lxml" },
     { name = "pillow" },
     { name = "plastron-jobs", editable = "plastron-jobs" },
     { name = "plastron-models", editable = "plastron-models" },
@@ -1110,13 +1090,16 @@ requires-dist = [
     { name = "plastron-utils", editable = "plastron-utils" },
     { name = "pyparsing" },
     { name = "pysolr" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
     { name = "pyyaml" },
     { name = "rdflib" },
-    { name = "ruff", marker = "extra == 'test'" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "plastron-client"
@@ -1128,8 +1111,8 @@ dependencies = [
     { name = "urlobject" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "freezegun" },
     { name = "http-server-mock" },
     { name = "pytest" },
@@ -1139,17 +1122,20 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "freezegun", marker = "extra == 'test'" },
-    { name = "http-server-mock", marker = "extra == 'test'" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
     { name = "rdflib" },
     { name = "requests" },
     { name = "requests-jwtauth" },
-    { name = "ruff", marker = "extra == 'test'" },
     { name = "urlobject" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "freezegun" },
+    { name = "http-server-mock" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "plastron-jobs"
@@ -1170,8 +1156,8 @@ dependencies = [
     { name = "urlobject" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-datadir" },
@@ -1189,16 +1175,19 @@ requires-dist = [
     { name = "plastron-repo", editable = "plastron-repo" },
     { name = "plastron-utils", editable = "plastron-utils" },
     { name = "pyparsing" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
-    { name = "pytest-datadir", marker = "extra == 'test'" },
     { name = "pyyaml" },
     { name = "rdflib" },
     { name = "requests" },
-    { name = "ruff", marker = "extra == 'test'" },
     { name = "urlobject" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-datadir" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "plastron-messaging"
@@ -1207,21 +1196,22 @@ dependencies = [
     { name = "stomp-py" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
-    { name = "ruff", marker = "extra == 'test'" },
-    { name = "stomp-py" },
+requires-dist = [{ name = "stomp-py" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
 ]
-provides-extras = ["test"]
 
 [[package]]
 name = "plastron-models"
@@ -1241,8 +1231,8 @@ dependencies = [
     { name = "types-lxml" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "freezegun" },
     { name = "httpretty" },
     { name = "pytest" },
@@ -1253,24 +1243,27 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "edtf-validate" },
-    { name = "freezegun", marker = "extra == 'test'" },
-    { name = "httpretty", marker = "extra == 'test'" },
     { name = "importlib-metadata" },
-    { name = "lxml", specifier = "<6.0" },
+    { name = "lxml" },
     { name = "paramiko" },
     { name = "pillow" },
     { name = "plastron-client", editable = "plastron-client" },
     { name = "plastron-rdf", editable = "plastron-rdf" },
     { name = "plastron-utils", editable = "plastron-utils" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
     { name = "python-iso639" },
     { name = "rdflib", specifier = ">=6.0.0" },
     { name = "requests" },
-    { name = "ruff", marker = "extra == 'test'" },
     { name = "types-lxml" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "freezegun" },
+    { name = "httpretty" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "plastron-rdf"
@@ -1279,8 +1272,8 @@ dependencies = [
     { name = "rdflib" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "freezegun" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1288,14 +1281,15 @@ test = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "freezegun", marker = "extra == 'test'" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
-    { name = "rdflib", specifier = "<7.3.0" },
-    { name = "ruff", marker = "extra == 'test'" },
+requires-dist = [{ name = "rdflib", specifier = "<7.3.0" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "freezegun" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
 ]
-provides-extras = ["test"]
 
 [[package]]
 name = "plastron-repo"
@@ -1314,8 +1308,8 @@ dependencies = [
     { name = "urlobject" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "freezegun" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1326,23 +1320,26 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography" },
-    { name = "freezegun", marker = "extra == 'test'" },
     { name = "paramiko" },
     { name = "plastron-client", editable = "plastron-client" },
     { name = "plastron-messaging", editable = "plastron-messaging" },
     { name = "plastron-models", editable = "plastron-models" },
     { name = "plastron-utils", editable = "plastron-utils" },
     { name = "pysolr" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
-    { name = "pytest-datadir", marker = "extra == 'test'" },
     { name = "pyyaml" },
     { name = "rdflib" },
     { name = "requests" },
-    { name = "ruff", marker = "extra == 'test'" },
     { name = "urlobject" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "freezegun" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-datadir" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "plastron-stomp"
@@ -1360,8 +1357,8 @@ dependencies = [
     { name = "watchdog" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "coilmq" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1372,20 +1369,23 @@ test = [
 requires-dist = [
     { name = "beautifulsoup4" },
     { name = "click" },
-    { name = "coilmq", marker = "extra == 'test'" },
     { name = "plastron-jobs", editable = "plastron-jobs" },
     { name = "plastron-models", editable = "plastron-models" },
     { name = "plastron-repo", editable = "plastron-repo" },
     { name = "plastron-utils", editable = "plastron-utils" },
     { name = "pyparsing" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
     { name = "pyyaml" },
-    { name = "ruff", marker = "extra == 'test'" },
     { name = "stomp-py" },
     { name = "watchdog" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "coilmq" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "plastron-utils"
@@ -1394,21 +1394,22 @@ dependencies = [
     { name = "rdflib" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
-    { name = "rdflib" },
-    { name = "ruff", marker = "extra == 'test'" },
+requires-dist = [{ name = "rdflib" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
 ]
-provides-extras = ["test"]
 
 [[package]]
 name = "plastron-web"
@@ -1423,8 +1424,8 @@ dependencies = [
     { name = "waitress" },
 ]
 
-[package.optional-dependencies]
-test = [
+[package.dev-dependencies]
+dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
@@ -1437,13 +1438,16 @@ requires-dist = [
     { name = "plastron-jobs", editable = "plastron-jobs" },
     { name = "plastron-repo", editable = "plastron-repo" },
     { name = "plastron-utils", editable = "plastron-utils" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-cov", marker = "extra == 'test'" },
     { name = "python-dotenv" },
-    { name = "ruff", marker = "extra == 'test'" },
     { name = "waitress" },
 ]
-provides-extras = ["test"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "pluggy"

@@ -98,32 +98,13 @@ pipeline {
 
     stage('build') {
       steps {
-        sh '''
-          python -m venv .venv
-          . .venv/bin/activate
-
-          pip install \
-              -e './plastron-utils[test]' \
-              -e './plastron-client[test]' \
-              -e './plastron-rdf[test]' \
-              -e './plastron-messaging[test]' \
-              -e './plastron-models[test]' \
-              -e './plastron-repo[test]' \
-              -e './plastron-jobs[test]' \
-              -e './plastron-web[test]' \
-              -e './plastron-stomp[test]' \
-              -e './plastron-cli[test]'
-        '''
+        sh 'uv sync --all-packages --frozen'
       }
     }
 
     stage('test') {
       steps {
-        sh '''
-          . .venv/bin/activate
-
-          pytest -v --junitxml=reports/results.xml
-        '''
+        sh 'uv run pytest -v --junitxml=reports/results.xml'
       }
       post {
         always {
@@ -134,19 +115,12 @@ pipeline {
 
     stage('static-analysis') {
       steps {
-        sh '''
-          . .venv/bin/activate
-
-          # Install ruff
-          pip install ruff
-
-          # Run ruff
-          # Send output to standard out for "Record compiler warnings and static analysis results"
-          # post-build action
-          #
-          # Using "|| true" so that build will be considered successful, even if there are violations.
-          ruff check --output-format pylint . || true
-        '''
+        // Run ruff
+        // Send output to standard out for "Record compiler warnings and static analysis results"
+        // post-build action
+        //
+        // Using "|| true" so that build will be considered successful, even if there are violations.
+        sh 'uv run ruff check --output-format pylint . || true'
       }
       post {
         always {
@@ -157,20 +131,6 @@ pipeline {
         }
       }
     }
-
-    stage('clean-workspace') {
-      steps {
-        // Change permissions of the workspace directory to world-writeable
-        // so Jenkins can delete it. This is needed, because files may be
-        // written to the directory from the Docker container as the "root"
-        // user, which Jenkins would not otherwise be able to clean up.
-        sh '''
-          chmod --recursive 777 $WORKSPACE
-        '''
-
-        cleanWs()
-      }
-    }
   }
 
   post {
@@ -178,6 +138,16 @@ pipeline {
       emailext to: "$DEFAULT_RECIPIENTS",
                subject: "$EMAIL_SUBJECT",
                body: "$EMAIL_CONTENT"
+
+      // Change permissions of the workspace directory to world-writeable
+      // so Jenkins can delete it. This is needed, because files may be
+      // written to the directory from the Docker container as the "root"
+      // user, which Jenkins would not otherwise be able to clean up.
+      sh '''
+        chmod --recursive 777 $WORKSPACE
+      '''
+
+      cleanWs()
     }
   }
 }

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from http import HTTPStatus
 from math import inf
+from pathlib import Path
 from typing import TypeVar, Union
 from urllib.parse import urljoin
 from uuid import uuid4
@@ -224,6 +225,22 @@ class RepositoryResource:
             raise
         except Exception as e:
             raise RepositoryError(f'Unable to get ACL for {self.url}: {e}') from e
+
+    def get_effective_acl(self) -> 'ACLResource':
+        if acl := self.get_acl():
+            return acl
+
+        if self.path is not None:
+            for path in Path(self.path).parents:
+                parent_path = str(path)
+                if parent_path == '.':
+                    parent_path = '/'
+
+                parent_resource = self.repo.get_resource(parent_path)
+                if acl := parent_resource.get_acl():
+                    return acl
+
+        raise RepositoryError(f'Unable to determine effective ACL for {self.url}')
 
     def _head(self) -> Response:
         if self.url is None:

@@ -73,3 +73,34 @@ def test_get_acl_wraps_head_exceptions(resource):
         resource.get_acl()
 
     assert isinstance(error.value.__cause__, RuntimeError)
+
+
+def test_get_effective_acl_prefers_resource_acl(resource):
+    acl_resource = Mock(spec=ACLResource)
+    resource.get_acl = Mock(return_value=acl_resource)
+    resource.repo.get_resource = Mock()
+
+    assert resource.get_effective_acl() is acl_resource
+    resource.repo.get_resource.assert_not_called()
+
+
+def test_get_effective_acl_falls_back_to_parent(resource):
+    acl_resource = Mock(spec=ACLResource)
+    resource.get_acl = Mock(return_value=None)
+    resource.path = '/dc/2026/1'
+
+    parent_resource = Mock(get_acl=Mock(return_value=acl_resource))
+    resource.repo.get_resource = Mock(return_value=parent_resource)
+
+    assert resource.get_effective_acl() is acl_resource
+    resource.repo.get_resource.assert_called_once_with('/dc/2026')
+    parent_resource.get_acl.assert_called_once_with()
+
+
+def test_get_effective_acl_raises_when_no_acl_exists(resource):
+    resource.get_acl = Mock(return_value=None)
+    parent_resource = Mock(get_acl=Mock(return_value=None))
+    resource.repo.get_resource = Mock(return_value=parent_resource)
+
+    with pytest.raises(RepositoryError, match='Unable to determine effective ACL'):
+        resource.get_effective_acl()

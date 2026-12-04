@@ -50,6 +50,9 @@ geo = Namespace('http://www.w3.org/2003/01/geo/wgs84_pos#')
 iana = Namespace('http://www.iana.org/assignments/relation/')
 """IANA Link Relations"""
 
+ipgroup = Namespace('http://ipmanager.lib.umd.edu/groups/')
+"""IPManager Groups"""
+
 ldp = Namespace('http://www.w3.org/ns/ldp#')
 """[Linked Data Platform](https://www.w3.org/TR/ldp/)"""
 

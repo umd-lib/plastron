@@ -1,5 +1,6 @@
 import logging
 from argparse import Action, ArgumentError, Namespace
+from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -21,6 +22,10 @@ AUTHORIZATION_MODES = {
     'append': acl.Append,
     'control': acl.Control,
 }
+
+
+def join_terms(terms: Iterable[URIRef | Literal], separator: str = ',') -> str:
+    return separator.join(t.n3(namespace_manager=manager) for t in terms)
 
 
 def parse_authorization_agents(value: str) -> list[URIRef]:
@@ -162,7 +167,7 @@ class Command(BaseCommand):
 
         if args.authorizations:
             if resource is None:
-                raise RuntimeError('Resource was not created; cannot add authorizations')
+                raise RuntimeError('Resource was not created; skipping adding authorizations')
 
             self.create_acl(resource.uri, args.authorizations)
 
@@ -176,9 +181,13 @@ class Command(BaseCommand):
             raise RuntimeError(f'Resource {resource_uri} has no ACL link')
 
         acl_uri = urljoin(resource_uri, acl_link['url'])
+        logger.info('Creating ACL:')
         description = ACL(uri=URIRef(acl_uri))
         for mode, agents in authorizations:
+            logger.info(f'  {mode.capitalize()} authorization for {join_terms(agents)}')
             Authorization(
+                uri=URIRef(acl_uri + '#' + mode),
+                label=Literal(f'{mode.capitalize()} Authorization'),
                 graph=description.graph,
                 agent=agents,
                 mode=AUTHORIZATION_MODES[mode],
@@ -191,5 +200,6 @@ class Command(BaseCommand):
                 headers={'Content-Type': 'text/turtle'},
                 data=description.graph.serialize(format='turtle'),
             )
+            logger.info(f'Created ACL {acl_uri}')
         except (ClientError, RuntimeError) as e:
             raise RuntimeError(f'Unable to create ACL for {resource_uri}: {e}') from e

@@ -2,57 +2,33 @@ import logging
 from argparse import Action, ArgumentError, Namespace
 from collections.abc import Iterable
 from pathlib import Path
-from urllib.parse import urljoin
 
 from plastron.cli import parse_data_property, parse_object_property
+from plastron.cli.authorization import ACCESS_MODES, apply_authorization_operations, parse_agents
 from plastron.cli.commands import BaseCommand
-from plastron.client import ClientError
-from plastron.models.acl import ACL, Authorization
-from plastron.utils import parse_predicate_list, uri_or_curie
+from plastron.utils import uri_or_curie
 from rdflib import Graph, Literal, URIRef
 
-from plastron.namespaces import acl, dcterms, get_manager, pcdm, rdf
+from plastron.namespaces import dcterms, get_manager, pcdm, rdf
 
 logger = logging.getLogger(__name__)
 
 manager = get_manager()
-AUTHORIZATION_MODES = {
-    'read': acl.Read,
-    'write': acl.Write,
-    'append': acl.Append,
-    'control': acl.Control,
-}
 
 
 def join_terms(terms: Iterable[URIRef | Literal], separator: str = ',') -> str:
     return separator.join(t.n3(namespace_manager=manager) for t in terms)
 
 
-def parse_authorization_agents(value: str) -> list[URIRef]:
-    agents: list[URIRef] = []
-    for token in value.split(','):
-        token = token.strip()
-        if not token:
-            raise ValueError('agent list cannot contain empty values')
-
-        parsed = parse_predicate_list(token)
-        if parsed is None or len(parsed) != 1 or not isinstance(parsed[0], URIRef):
-            raise ValueError(f'"{token}" must be a URI or CURIE')
-
-        agents.append(parsed[0])
-
-    return agents
-
-
 class AuthorizeAction(Action):
     def __call__(self, parser, namespace, values, option_string=None):
         mode, agent_list = values
-        if mode not in AUTHORIZATION_MODES:
-            choices = ', '.join(AUTHORIZATION_MODES)
+        if mode not in ACCESS_MODES:
+            choices = ', '.join(ACCESS_MODES)
             raise ArgumentError(self, f'mode must be one of: {choices}')
 
         try:
-            agents = parse_authorization_agents(agent_list)
+            agents = parse_agents([agent_list])
         except (KeyError, ValueError) as e:
             raise ArgumentError(self, str(e)) from e
 
@@ -169,37 +145,11 @@ class Command(BaseCommand):
             if resource is None:
                 raise RuntimeError('Resource was not created; skipping adding authorizations')
 
-            self.create_acl(resource.uri, args.authorizations)
+            logger.info('Adding authorizations:')
+            for mode, agents in args.authorizations:
+                logger.info(f'  {mode.capitalize()} authorization for {join_terms(agents)}')
 
-    def create_acl(self, resource_uri: str, authorizations: list[tuple[str, list[URIRef]]]):
-        response = self.context.client.head(resource_uri)
-        if not response.ok:
-            raise RuntimeError(f'Unable to get ACL link for {resource_uri}')
+            repository_resource = self.context.repo.get_resource(resource.uri)
+            operations = [(mode, False, agents) for mode, agents in args.authorizations]
 
-        acl_link = response.links.get('acl')
-        if acl_link is None:
-            raise RuntimeError(f'Resource {resource_uri} has no ACL link')
-
-        acl_uri = urljoin(resource_uri, acl_link['url'])
-        logger.info('Creating ACL:')
-        description = ACL(uri=URIRef(acl_uri))
-        for mode, agents in authorizations:
-            logger.info(f'  {mode.capitalize()} authorization for {join_terms(agents)}')
-            Authorization(
-                uri=URIRef(acl_uri + '#' + mode),
-                label=Literal(f'{mode.capitalize()} Authorization'),
-                graph=description.graph,
-                agent=agents,
-                mode=AUTHORIZATION_MODES[mode],
-                access_to=URIRef(resource_uri),
-            )
-
-        try:
-            self.context.client.create(
-                url=acl_uri,
-                headers={'Content-Type': 'text/turtle'},
-                data=description.graph.serialize(format='turtle'),
-            )
-            logger.info(f'Created ACL {acl_uri}')
-        except (ClientError, RuntimeError) as e:
-            raise RuntimeError(f'Unable to create ACL for {resource_uri}: {e}') from e
+            apply_authorization_operations(repository_resource, operations)

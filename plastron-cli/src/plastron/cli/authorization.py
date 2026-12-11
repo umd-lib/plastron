@@ -1,0 +1,104 @@
+import logging
+from collections.abc import Iterable, Sequence
+from typing import NamedTuple
+
+from rdflib import Literal, URIRef
+from urlobject import URLObject
+
+from plastron.client import ClientError
+from plastron.models.acl import ACL, AccessMode
+from plastron.repo import ACLResource, RepositoryResource
+from plastron.utils import parse_predicate_list
+
+logger = logging.getLogger(__name__)
+
+
+class AuthorizationOperation(NamedTuple):
+    mode: AccessMode
+    op: str
+    agents: list[URIRef]
+
+    def apply(self, acl_obj: ACL):
+        authz_obj = acl_obj.get_authorization(self.mode)
+        match self.op:
+            case 'add':
+                apply_method = authz_obj.agent.add
+                verb = 'added'
+            case 'remove':
+                apply_method = authz_obj.agent.remove
+                verb = 'removed'
+            case _:
+                raise ValueError(f'Unknown operation "{self.op}"')
+
+        for agent in self.agents:
+            apply_method(agent)
+            logger.info(f'{verb.capitalize()} {self.mode} authorization for {agent}')
+
+
+def parse_agents(values: Iterable[str]) -> list[URIRef]:
+    agents = []
+    for value in values:
+        for token in value.split(','):
+            token = token.strip()
+            if not token:
+                raise ValueError('agent list cannot contain empty values')
+
+            parsed = parse_predicate_list(token)
+            if parsed is None or len(parsed) != 1 or not isinstance(parsed[0], URIRef):
+                raise ValueError(f'"{token}" must be a URI or CURIE')
+
+            agents.append(parsed[0])
+
+    return agents
+
+
+def apply_authorization_operations(
+    resource: RepositoryResource,
+    operations: Sequence[AuthorizationOperation],
+):
+    if not operations:
+        return
+
+    acl_resource = resource.get_acl()
+    if acl_resource is None:
+        if not any(operation.op != 'remove' for operation in operations):
+            return
+
+        if resource.url is None:
+            raise RuntimeError('Unable to determine resource URI')
+
+        acl_uri = f'{str(resource.url).rstrip("/")}/fcr:acl'
+
+        try:
+            acl_resource = resource.repo.create(
+                resource_class=ACLResource,
+                url=acl_uri,
+                headers={'Content-Type': 'text/turtle'},
+                data=ACL(uri=URIRef('')).graph.serialize(format='turtle'),
+            )
+        except ClientError as e:
+            raise RuntimeError(f'Unable to create ACL for {resource.url}: {e}') from e
+    else:
+        acl_resource.read()
+
+    if acl_resource.url is None or resource.url is None:
+        raise RuntimeError('Unable to determine resource or ACL URI')
+
+    acl_obj = acl_resource.describe(ACL)
+
+    for operation in operations:
+        operation.apply(acl_obj)
+
+    for authz_obj in acl_obj.authorizations:
+        if len(authz_obj.agent) == 0:
+            # remove this authorization since it has no agents anymore
+            authz_obj.graph.remove((authz_obj.uri, None, None))
+        else:
+            # ensure that the mode and canonical label have been added,
+            # and that the accessTo is set to the protected resource
+            mode = AccessMode[URLObject(authz_obj.uri).fragment.upper()].value
+            authz_obj.label = Literal(mode.label)
+            authz_obj.mode = mode.uri
+            authz_obj.access_to = URIRef(resource.url)
+
+    acl_resource.update()

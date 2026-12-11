@@ -1,15 +1,17 @@
+from pathlib import Path
+
 import logging
 from argparse import Action, ArgumentError, Namespace
 from collections.abc import Iterable
-from pathlib import Path
-
-from plastron.cli import parse_data_property, parse_object_property
-from plastron.cli.authorization import ACCESS_MODES, apply_authorization_operations, parse_agents
-from plastron.cli.commands import BaseCommand
-from plastron.utils import uri_or_curie
 from rdflib import Graph, Literal, URIRef
 
+from plastron.cli import parse_data_property, parse_object_property
+from plastron.cli.authorization import apply_authorization_operations, parse_agents, \
+    AuthorizationOperation
+from plastron.models.acl import AccessMode
+from plastron.cli.commands import BaseCommand
 from plastron.namespaces import dcterms, get_manager, pcdm, rdf
+from plastron.utils import uri_or_curie
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +25,9 @@ def join_terms(terms: Iterable[URIRef | Literal], separator: str = ',') -> str:
 class AuthorizeAction(Action):
     def __call__(self, parser, namespace, values, option_string=None):
         mode, agent_list = values
-        if mode not in ACCESS_MODES:
-            choices = ', '.join(ACCESS_MODES)
+        valid_modes = AccessMode.names()
+        if mode not in valid_modes:
+            choices = ', '.join(valid_modes)
             raise ArgumentError(self, f'mode must be one of: {choices}')
 
         try:
@@ -145,11 +148,11 @@ class Command(BaseCommand):
             if resource is None:
                 raise RuntimeError('Resource was not created; skipping adding authorizations')
 
-            logger.info('Adding authorizations:')
+            logger.info('With authorizations:')
             for mode, agents in args.authorizations:
-                logger.info(f'  {mode.capitalize()} authorization for {join_terms(agents)}')
+                logger.info(f'  {mode.capitalize()}: {join_terms(agents)}')
 
             repository_resource = self.context.repo.get_resource(resource.uri)
-            operations = [(mode, False, agents) for mode, agents in args.authorizations]
+            operations = [AuthorizationOperation(mode=AccessMode[mode.upper()], op='add', agents=agents) for mode, agents in args.authorizations]
 
             apply_authorization_operations(repository_resource, operations)

@@ -1,21 +1,38 @@
-from collections.abc import Iterable
+import logging
+from collections.abc import Iterable, Sequence
+from typing import NamedTuple
+
+from rdflib import Literal, URIRef
+from urlobject import URLObject
 
 from plastron.client import ClientError
-from plastron.models.acl import ACL
+from plastron.models.acl import ACL, AccessMode
 from plastron.repo import ACLResource, RepositoryResource
 from plastron.utils import parse_predicate_list
-from rdflib import RDF, Literal, URIRef
 
-from plastron.namespaces import acl, rdfs
+logger = logging.getLogger(__name__)
 
-ACCESS_MODES = {
-    'read': (acl.Read, 'Read Authorization'),
-    'write': (acl.Write, 'Write Authorization'),
-    'append': (acl.Append, 'Append Authorization'),
-    'control': (acl.Control, 'Control Authorization'),
-}
 
-AuthorizationOperation = tuple[str, bool, list[URIRef]]
+class AuthorizationOperation(NamedTuple):
+    mode: AccessMode
+    op: str
+    agents: list[URIRef]
+
+    def apply(self, acl_obj: ACL):
+        authz_obj = acl_obj.get_authorization(self.mode)
+        match self.op:
+            case 'add':
+                apply_method = authz_obj.agent.add
+                verb = 'added'
+            case 'remove':
+                apply_method = authz_obj.agent.remove
+                verb = 'removed'
+            case _:
+                raise ValueError(f'Unknown operation "{self.op}"')
+
+        for agent in self.agents:
+            apply_method(agent)
+            logger.info(f'{verb.capitalize()} {self.mode} authorization for {agent}')
 
 
 def parse_agents(values: Iterable[str]) -> list[URIRef]:
@@ -37,15 +54,14 @@ def parse_agents(values: Iterable[str]) -> list[URIRef]:
 
 def apply_authorization_operations(
     resource: RepositoryResource,
-    operations: Iterable[AuthorizationOperation],
+    operations: Sequence[AuthorizationOperation],
 ):
-    operations = list(operations)
     if not operations:
         return
 
     acl_resource = resource.get_acl()
     if acl_resource is None:
-        if not any(not remove for _, remove, _ in operations):
+        if not any(operation.op != 'remove' for operation in operations):
             return
 
         if resource.url is None:
@@ -68,47 +84,21 @@ def apply_authorization_operations(
     if acl_resource.url is None or resource.url is None:
         raise RuntimeError('Unable to determine resource or ACL URI')
 
-    acl_uri = URIRef(str(acl_resource.url))
-    resource_uri = URIRef(str(resource.url))
-    description = acl_resource.describe(ACL)
+    acl_obj = acl_resource.describe(ACL)
 
-    for mode, (mode_uri, label) in ACCESS_MODES.items():
-        mode_operations = [
-            (remove, agents)
-            for operation_mode, remove, agents in operations
-            if operation_mode == mode
-        ]
+    for operation in operations:
+        operation.apply(acl_obj)
 
-        if not mode_operations:
-            continue
-
-        authorization_uri = URIRef(f'{acl_uri}#{mode}')
-        agents = set(description.graph.objects(authorization_uri, acl.agent))
-
-        for remove, requested_agents in mode_operations:
-            if remove:
-                agents.difference_update(requested_agents)
-            else:
-                agents.update(requested_agents)
-
-        if agents:
-            description.graph.remove((authorization_uri, acl.agent, None))
-            for agent in agents:
-                description.graph.add((authorization_uri, acl.agent, agent))
-
-            description.graph.add((authorization_uri, RDF.type, acl.Authorization))
-            description.graph.remove((authorization_uri, rdfs.label, None))
-
-            description.graph.add((authorization_uri, rdfs.label, Literal(label)))
-            description.graph.remove((authorization_uri, acl.mode, None))
-
-            description.graph.add((authorization_uri, acl.mode, mode_uri))
-            description.graph.remove((authorization_uri, acl.accessTo, None))
-
-            description.graph.add((authorization_uri, acl.accessTo, resource_uri))
+    for authz_obj in acl_obj.authorizations:
+        if len(authz_obj.agent) == 0:
+            # remove this authorization since it has no agents anymore
+            authz_obj.graph.remove((authz_obj.uri, None, None))
         else:
-            for triple in list(description.graph.triples((authorization_uri, None, None))):
-                description.graph.remove(triple)
+            # ensure that the mode and canonical label have been added,
+            # and that the accessTo is set to the protected resource
+            mode = AccessMode[URLObject(authz_obj.uri).fragment.upper()].value
+            authz_obj.label = Literal(mode.label)
+            authz_obj.mode = mode.uri
+            authz_obj.access_to = URIRef(resource.url)
 
-    acl_resource.attach_description(description)
     acl_resource.update()

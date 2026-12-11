@@ -1,18 +1,19 @@
 from argparse import SUPPRESS, Action, ArgumentError, Namespace
 
-from plastron.cli.authorization import ACCESS_MODES, apply_authorization_operations, parse_agents
+from plastron.cli.authorization import apply_authorization_operations, parse_agents, AuthorizationOperation
+from plastron.models.acl import AccessMode
 from plastron.cli.commands import BaseCommand
 
 
 class AgentAction(Action):
-    def __init__(self, option_strings, dest, mode, remove, **kwargs):
-        self.mode = mode
-        self.remove = remove
+    def __init__(self, option_strings, dest, mode: str, op: str, **kwargs):
+        self.mode = AccessMode[mode.upper()]
+        self.op = op
         super().__init__(option_strings, dest, **kwargs)
 
     def __call__(self, parser, namespace, values, option_string=None):
         values = list(values)
-        if getattr(namespace, 'path', None) is None and values[-1].startswith('/'):
+        if getattr(namespace, 'path', None) is None and values and values[-1].startswith('/'):
             namespace.path = values.pop()
 
         if not values:
@@ -27,7 +28,7 @@ class AgentAction(Action):
         if operations is None:
             operations = []
 
-        operations.append((self.mode, self.remove, agents))
+        operations.append(AuthorizationOperation(self.mode, self.op, agents))
         setattr(namespace, self.dest, operations)
 
 
@@ -35,17 +36,17 @@ def configure_cli(subparsers):
     parser = subparsers.add_parser(name='authorize', description='Create or update a resource ACL')
     parser.add_argument('path', nargs='?', default=SUPPRESS, help='path or URI of the resource to authorize')
 
-    for mode in ACCESS_MODES:
-        for option, remove in ((f'--{mode}', False), (f'--no-{mode}', True)):
+    for mode in map(str, AccessMode):
+        for flag, op in ((f'--{mode}', 'add'), (f'--no-{mode}', 'remove')):
             parser.add_argument(
-                option,
+                flag,
                 action=AgentAction,
                 nargs='+',
                 dest='authorization_operations',
                 mode=mode,
-                remove=remove,
+                op=op,
                 metavar='AGENT',
-                help=f'{"remove" if remove else "add"} {mode} authorization for one or more agents',
+                help=f'{op} {mode} authorization for one or more agents',
             )
 
     parser.set_defaults(cmd_name='authorize')

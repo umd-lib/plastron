@@ -1,14 +1,15 @@
-from argparse import ArgumentParser
+from argparse import ArgumentParser, ArgumentError, Namespace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from plastron.cli.commands.authorize import Command, configure_cli
-from plastron.models.acl import ACL
-from plastron.rdfmapping.graph import TrackChangesGraph
 from rdflib import RDF, Graph, Literal, URIRef
 
-from plastron.namespaces import acl, ipgroup, rdfs, webac
+from plastron.cli.authorization import AuthorizationOperation
+from plastron.cli.commands.authorize import Command, configure_cli, AgentAction
+from plastron.models.acl import ACL, AccessMode
+from plastron.namespaces import acl, ipgroup, rdfs, webac, foaf
+from plastron.rdfmapping.graph import TrackChangesGraph
 
 
 def create_parser():
@@ -66,8 +67,8 @@ def test_authorize_parser_accepts_multiple_agents_for_modes():
     )
 
     assert args.authorization_operations == [
-        ('read', False, [ipgroup.world, URIRef('http://xmlns.com/foaf/0.1/Agent')]),
-        ('write', True, [URIRef('http://xmlns.com/foaf/0.1/Person')]),
+        AuthorizationOperation(mode=AccessMode.READ, op='add', agents=[ipgroup.world, foaf.Agent]),
+        AuthorizationOperation(mode=AccessMode.WRITE, op='remove', agents=[foaf.Person]),
     ]
 
 
@@ -77,7 +78,7 @@ def test_authorize_parser_accepts_resource_path_after_agents():
     )
 
     assert args.path == '/dc/2026/1'
-    assert args.authorization_operations == [('append', False, [ipgroup['mckeldin-library']])]
+    assert args.authorization_operations == [AuthorizationOperation(mode=AccessMode.APPEND, op='add', agents=[ipgroup['mckeldin-library']])]
 
 
 def test_authorize_adds_canonical_fragment_with_label_and_agents():
@@ -161,3 +162,26 @@ def test_authorize_requires_at_least_one_mode_option():
 
     with pytest.raises(RuntimeError, match='At least one authorization option'):
         command(args)
+
+
+def test_authorize_requires_resource_path():
+    command, *_ = setup_command()
+    args = create_parser().parse_args(['authorize', '--read', 'ipgroup:world'])
+
+    with pytest.raises(RuntimeError, match='Resource path is required'):
+        command(args)
+
+
+def test_agent_action_requires_least_one_agent_option():
+    action = AgentAction(dest='authorization_operations', op='add', mode='read', option_strings=[])
+    with pytest.raises(ArgumentError, match='at least one agent must be specified'):
+        action(ArgumentParser(), Namespace(), values=[])
+
+
+def test_authorize_agent_list_cannot_contain_empty_values(capsys):
+    command, *_ = setup_command()
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(['authorize', '--read', 'ipgroup:mckeldin-staff,,ipgroup:hornbake-staff'])
+
+    (_out, err) = capsys.readouterr()
+    assert 'agent list cannot contain empty values' in err

@@ -16,6 +16,7 @@ members = [
     "plastron-utils",
     "plastron-web",
 ]
+constraints = [{ name = "certifi", specifier = ">=2026.10.19" }]
 
 [[package]]
 name = "argparse"
@@ -1058,7 +1059,6 @@ name = "plastron-cli"
 source = { editable = "plastron-cli" }
 dependencies = [
     { name = "beautifulsoup4" },
-    { name = "certifi" },
     { name = "lxml" },
     { name = "pillow" },
     { name = "plastron-jobs" },
@@ -1081,7 +1081,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4" },
-    { name = "certifi", specifier = ">=2026.10.19" },
     { name = "lxml" },
     { name = "pillow" },
     { name = "plastron-jobs", editable = "plastron-jobs" },

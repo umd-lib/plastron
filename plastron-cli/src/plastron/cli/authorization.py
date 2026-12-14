@@ -7,10 +7,12 @@ from urlobject import URLObject
 
 from plastron.client import ClientError
 from plastron.models.acl import ACL, AccessMode
+from plastron.namespaces import get_manager
 from plastron.repo import ACLResource, RepositoryResource
 from plastron.utils import parse_predicate_list
 
 logger = logging.getLogger(__name__)
+namespace_manager = get_manager()
 
 
 class AuthorizationOperation(NamedTuple):
@@ -33,6 +35,10 @@ class AuthorizationOperation(NamedTuple):
         for agent in self.agents:
             apply_method(agent)
             logger.info(f'{verb.capitalize()} {self.mode} authorization for {agent}')
+
+
+def format_agent(agent: URIRef) -> str:
+    return agent.n3(namespace_manager=namespace_manager)
 
 
 def parse_agents(values: Iterable[str]) -> list[URIRef]:
@@ -95,10 +101,11 @@ def apply_authorization_operations(
             authz_obj.graph.remove((authz_obj.uri, None, None))
         else:
             # ensure that the mode and canonical label have been added,
-            # and that the accessTo is set to the protected resource
+            # and that the accessTo/default targets are set for the protected resource
             mode = AccessMode[URLObject(authz_obj.uri).fragment.upper()].value
             authz_obj.label = Literal(mode.label)
             authz_obj.mode = mode.uri
             authz_obj.access_to = URIRef(resource.url)
+            authz_obj.default = URIRef(resource.url)
 
     acl_resource.update()

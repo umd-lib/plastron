@@ -22,6 +22,11 @@ dependencies = [
     "plastron-utils",
 ]
 
+[tool.uv]
+constraint-dependencies = [
+    "certifi>=2026.10.19"
+]
+
 [project.optional-dependencies]
 cli = [ "plastron-cli" ]
 stomp = [ "plastron-stomp" ]

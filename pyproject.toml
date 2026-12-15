@@ -36,6 +36,11 @@ web = [ "plastron-web" ]
 requires = ["setuptools>=66.1.0"]
 build-backend = "setuptools.build_meta"
 
+[dependency-groups]
+docs = [
+    "pdoc>=16.0.0",
+]
+
 [tool.setuptools]
 # this is just a meta-package, and includes no code of its own
 packages = []

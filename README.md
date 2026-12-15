@@ -89,18 +89,18 @@ with the appropriate package name.
 
 ### Using `uv`
 
-The development environment for this repository can be managed using [uv].
+The development environment for this repository is managed using [uv].
 Clone the repository, and run `uv sync`:
 
 ```zsh
 git clone git@github.com:umd-lib/plastron.git
 cd plastron
-uv sync --all-extras
+uv sync --all-packages
 ```
 
 This allows for in-place editing of Plastron's source code in the git
 repository (i.e., it is not locked away in a Python site-packages directory
-structure). The `--all-extras` option ensures it also installs the 
+structure). The `--all-packages` option ensures it also installs the 
 applications (`plastron-cli`, `plastron-web`, and `plastron-stomp`) in 
 addition to the library packages.
 
@@ -132,21 +132,29 @@ information.
 
 ## API Documentation
 
-To generate API documentation from the code, use [pdoc]:
+To generate API documentation from the code, use [pdoc]. Install it using
+the `docs` dependency group:
 
 ```bash
-pip install pdoc
+uv sync --group docs
 ```
 
 To use the built-in, live-reloading web server to generate and browse the 
 documentation, use:
 
 ```bash
-pdoc plastron
+uv run pdoc plastron
 ```
 
 The generated HTML documentation will be available at 
 <http://localhost:8080/plastron.html>.
+
+To listen on a different port, use the `--port/-p` option:
+
+```bash
+# listen on port 8000 instead
+uv run pdoc plastron --port 8000
+```
 
 ## Name
 

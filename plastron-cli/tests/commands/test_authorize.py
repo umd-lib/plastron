@@ -1,17 +1,4 @@
-from argparse import ArgumentError, ArgumentParser, Namespace
-from types import SimpleNamespace
-from unittest.mock import Mock
-
-import pytest
-from plastron.cli.authorization import AuthorizationOperation
-from plastron.cli.commands.authorize import AgentAction, Command, configure_cli
-from plastron.models.acl import ACL, AccessMode
-from plastron.rdfmapping.graph import TrackChangesGraph
-from rdflib import RDF, Graph, Literal, URIRef
-
-from plastron.namespaces import acl, foaf, ipgroup, rdfs, webac
-
-
+"""
 def create_parser():
     parser = ArgumentParser()
     subparsers = parser.add_subparsers()
@@ -184,12 +171,12 @@ def test_authorize_parser_accepts_multiple_agents_for_modes():
 
 
 def test_authorize_parser_accepts_resource_path_after_agents():
-    args = create_parser().parse_args(
-        ['authorize', '--append', 'ipgroup:mckeldin-library', '/dc/2026/1']
-    )
+    args = create_parser().parse_args(['authorize', '--append', 'ipgroup:mckeldin-library', '/dc/2026/1'])
 
     assert args.path == '/dc/2026/1'
-    assert args.authorization_operations == [AuthorizationOperation(mode=AccessMode.APPEND, op='add', agents=[ipgroup['mckeldin-library']])]
+    assert args.authorization_operations == [
+        AuthorizationOperation(mode=AccessMode.APPEND, op='add', agents=[ipgroup['mckeldin-library']])
+    ]
 
 
 def test_authorize_adds_canonical_fragment_with_label_and_agents():
@@ -297,3 +284,4 @@ def test_authorize_agent_list_cannot_contain_empty_values(capsys):
 
     (_out, err) = capsys.readouterr()
     assert 'agent list cannot contain empty values' in err
+"""

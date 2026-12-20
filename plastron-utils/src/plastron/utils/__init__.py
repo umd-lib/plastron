@@ -12,36 +12,13 @@ from rdflib.util import from_n3
 
 from plastron import namespaces
 
-DEFAULT_LOGGING_OPTIONS = {
-    'version': 1,
-    'formatters': {
-        'full': {'format': '%(levelname)s|%(asctime)s|%(threadName)s|%(name)s|%(message)s'},
-        'messageonly': {'format': '%(message)s'},
-    },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'level': 'INFO',
-            'formatter': 'messageonly',
-            'stream': 'ext://sys.stderr',
-        },
-        'file': {'class': 'logging.FileHandler', 'level': 'DEBUG', 'formatter': 'full'},
-    },
-    'loggers': {
-        '__main__': {'level': 'DEBUG', 'handlers': ['console', 'file'], 'propagate': False},
-        'plastron': {'level': 'DEBUG', 'handlers': ['console', 'file'], 'propagate': False},
-        # suppress logging output from paramiko by default
-        'paramiko': {'propagate': False},
-    },
-    'root': {'level': 'DEBUG'},
-}
 logger = logging.getLogger(__name__)
 
 
 def datetimestamp(digits_only: bool = True) -> str:
     """Returns a string containing the current UTC timestamp. By default, it
     is only digits (`20231117151827` vs. `2023-11-17T15:18:27`). If you want
-    the full ISO 8601 representation, set `digits_only` to `True`.
+    the full ISO 8601 representation, set `digits_only` to `False`.
 
     ```pycon
     >>> datetimestamp()
@@ -49,6 +26,7 @@ def datetimestamp(digits_only: bool = True) -> str:
 
     >>> datetimestamp(digits_only=False)
     '2023-11-17T15:20:57'
+
     ```
     """
     now = str(datetime.now(timezone.utc).isoformat(timespec='seconds'))
@@ -58,7 +36,7 @@ def datetimestamp(digits_only: bool = True) -> str:
         return now
 
 
-def envsubst(value: str | list | dict, env: Mapping[str, str] | None = None) -> str | list | dict:
+def envsubst(value: str | list | dict | int, env: Mapping[str, str] | None = None) -> str | list | dict | int:
     """
     Recursively replace `${VAR_NAME}` placeholders in value with the values of the
     corresponding keys of env. If env is not given, it defaults to the environment
@@ -149,7 +127,7 @@ def uri_or_curie(arg: str) -> URIRef:
     return term
 
 
-def parse_predicate_list(string: str, delimiter: str = ',') -> list[Node] | None:
+def parse_predicate_list(string: str | None, delimiter: str = ',') -> list[Node | str | None] | None:
     if string is None:
         return None
     manager = namespaces.get_manager()

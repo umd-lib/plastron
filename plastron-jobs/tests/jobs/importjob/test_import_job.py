@@ -77,7 +77,9 @@ def test_import_job_create_resource(import_file, jobs):
     mock_container = MockContainer()
     mock_repo = MagicMock(spec=Repository)
     mock_repo.transaction.return_value = nullcontext()
+    mock_repo.read.return_value = mock_container
     mock_repo.__getitem__.return_value = mock_container
+    mock_repo.get_resource.return_value = mock_container
     mock_context = MagicMock(spec=PlastronContext, repo=mock_repo)
 
     import_job = jobs.create_job(ImportJob, config=ImportConfig(job_id='123', model='Item'))
@@ -96,7 +98,9 @@ def test_import_job_create_resource_publish_all(import_file, jobs):
     mock_container = MockContainer()
     mock_repo = MagicMock(spec=Repository)
     mock_repo.transaction.return_value = nullcontext()
+    mock_repo.read.return_value = mock_container
     mock_repo.__getitem__.return_value = mock_container
+    mock_repo.get_resource.return_value = mock_container
     mock_context = MagicMock(spec=PlastronContext, repo=mock_repo)
 
     import_job = jobs.create_job(ImportJob, config=ImportConfig(job_id='123', model='Item'))

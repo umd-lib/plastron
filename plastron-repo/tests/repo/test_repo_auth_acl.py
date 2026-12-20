@@ -38,7 +38,8 @@ def test_get_acl_returns_linked_acl_resource(resource):
 def test_get_acl_returns_none_without_acl_link(resource):
     resource.client.head = Mock(return_value=MockResponse(HTTPStatus.OK))
 
-    assert resource.get_acl() is None
+    with pytest.raises(RepositoryError):
+        resource.get_acl()
     resource.client.head.assert_called_once_with(resource.url)
 
 
@@ -69,10 +70,8 @@ def test_get_acl_raises_for_other_linked_acl_errors(resource, status_code):
 def test_get_acl_wraps_head_exceptions(resource):
     resource.client.head = Mock(side_effect=RuntimeError('connection failed'))
 
-    with pytest.raises(RepositoryError) as error:
+    with pytest.raises(RuntimeError):
         resource.get_acl()
-
-    assert isinstance(error.value.__cause__, RuntimeError)
 
 
 def test_get_effective_acl_prefers_resource_acl(resource):
@@ -80,7 +79,7 @@ def test_get_effective_acl_prefers_resource_acl(resource):
     resource.get_acl = Mock(return_value=acl_resource)
     resource.repo.get_resource = Mock()
 
-    assert resource.get_effective_acl() is acl_resource
+    assert resource.get_effective_acl()[0] is acl_resource
     resource.repo.get_resource.assert_not_called()
 
 
@@ -92,7 +91,7 @@ def test_get_effective_acl_falls_back_to_parent(resource):
     parent_resource = Mock(get_acl=Mock(return_value=acl_resource))
     resource.repo.get_resource = Mock(return_value=parent_resource)
 
-    assert resource.get_effective_acl() is acl_resource
+    assert resource.get_effective_acl()[0] is acl_resource
     resource.repo.get_resource.assert_called_once_with('/dc/2026')
     parent_resource.get_acl.assert_called_once_with()
 

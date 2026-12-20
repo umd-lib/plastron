@@ -1,15 +1,14 @@
+import logging
 from pathlib import Path
 
-import logging
-from argparse import Action, ArgumentError, Namespace
-from collections.abc import Iterable
+import click
+from click import BadParameter
 from rdflib import Graph, Literal, URIRef
 
-from plastron.cli import parse_data_property, parse_object_property
-from plastron.cli.authorization import apply_authorization_operations, parse_agents, \
-    AuthorizationOperation
+from plastron.cli import option
+from plastron.cli.authorization import apply_authorization_operations, AuthorizationOperation, join_terms, parse_urirefs
+from plastron.cli.utils import parse_data_property, parse_object_property
 from plastron.models.acl import AccessMode
-from plastron.cli.commands import BaseCommand
 from plastron.namespaces import dcterms, get_manager, pcdm, rdf
 from plastron.utils import uri_or_curie
 
@@ -18,141 +17,117 @@ logger = logging.getLogger(__name__)
 manager = get_manager()
 
 
-def join_terms(terms: Iterable[URIRef | Literal], separator: str = ',') -> str:
-    return separator.join(t.n3(namespace_manager=manager) for t in terms)
-
-
-class AuthorizeAction(Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        mode, agent_list = values
-        valid_modes = AccessMode.names()
-        if mode not in valid_modes:
-            choices = ', '.join(valid_modes)
-            raise ArgumentError(self, f'mode must be one of: {choices}')
-
-        try:
-            agents = parse_agents([agent_list])
-        except (KeyError, ValueError) as e:
-            raise ArgumentError(self, str(e)) from e
-
-        authorizations = getattr(namespace, self.dest, None)
-        if authorizations is None:
-            authorizations = []
-
-        authorizations.append((mode, agents))
-        setattr(namespace, self.dest, authorizations)
-
-
-def configure_cli(subparsers):
-    parser = subparsers.add_parser(name='create', description='Create a resource in the repository')
-    parser.add_argument(
-        '-D',
-        '--data-property',
-        help='an RDF data property to set on the newly created resource; VALUE is treated as a Literal; repeatable',
-        action='append',
-        nargs=2,
-        dest='data_properties',
-        metavar=('PREDICATE', 'VALUE'),
-        default=[],
-    )
-    parser.add_argument(
-        '-O',
-        '--object-property',
-        help=(
-            'an RDF object property to set on the newly created resource; '
-            'VALUE is treated as a CURIE or URIRef; repeatable'
-        ),
-        action='append',
-        nargs=2,
-        dest='object_properties',
-        metavar=('PREDICATE', 'VALUE'),
-        default=[],
-    )
-    parser.add_argument(
-        '-T',
-        '--rdf-type',
-        help=(
-            'RDF type to add to the newly created resource; equivalent to '
-            '"-O rdf:type TYPE"; TYPE is treated as a CURIE or URIRef; '
-            'repeatable'
-        ),
-        action='append',
-        dest='types',
-        metavar='TYPE',
-        default=[],
-    )
-    parser.add_argument(
-        '--collection',
-        help='shortcut for "-T pcdm:collection -D dcterms:title NAME"',
-        metavar='NAME',
-        action='store',
-        dest='collection_name',
-    )
-    parser.add_argument(
-        '--authorize',
-        '--auth',
-        action=AuthorizeAction,
-        nargs=2,
-        dest='authorizations',
-        metavar=('MODE', 'AGENT'),
-        help=(
-            'add an authorization to the new resource ACL; MODE is read, write, append, or control; '
-            'AGENT is a comma-separated list of CURIEs; repeatable'
-        ),
-    )
-    parser.add_argument(
-        '--archival-group',
-        help='create this resource as an Archival Group (Fedora 6+ only)',
-        action='store_true',
-    )
-    container_or_path = parser.add_mutually_exclusive_group(required=True)
-    container_or_path.add_argument('path', nargs='?', help='path to the new resource', action='store')
-    container_or_path.add_argument(
-        '--container',
-        help=(
-            'parent container for the new resource; use this to create a new '
-            'resource with a repository-generated identifier'
-        ),
-        metavar='PATH',
-        action='store',
-    )
-    parser.set_defaults(cmd_name='create')
-
-
-class Command(BaseCommand):
-    def __call__(self, args: Namespace):
-        properties: list[tuple[URIRef, Literal | URIRef]] = [
-            *(parse_data_property(p, o) for p, o in args.data_properties),
-            *(parse_object_property(p, o) for p, o in args.object_properties),
-        ]
-
-        if args.collection_name is not None:
-            properties.append((rdf.type, pcdm.Collection))
-            properties.append((dcterms.title, Literal(args.collection_name)))
-
-        for rdf_type in args.types:
-            properties.append((rdf.type, uri_or_curie(rdf_type)))
-
-        graph = Graph(namespace_manager=manager)
-        for p, o in properties:
-            graph.add((URIRef(''), p, o))
-
-        if args.path is not None:
-            resource = self.context.client.create_at_path(Path(args.path), graph, archival_group=args.archival_group)
-        elif args.container is not None:
-            resource = self.context.client.create_in_container(
-                Path(args.container), graph, archival_group=args.archival_group
+def create_authorization_operations(
+    ctx: click.Context,
+    param: click.Parameter,
+    value: list[tuple[str, str]],
+) -> list[AuthorizationOperation]:
+    try:
+        return [
+            AuthorizationOperation(
+                mode=AccessMode[mode_name.upper()],
+                op='add',
+                agents=parse_urirefs(agents_list),
             )
+            for mode_name, agents_list in value
+        ]
+    except (KeyError, ValueError) as e:
+        raise BadParameter(str(e), ctx, param) from e
 
-        if args.authorizations:
-            if resource is None:
-                raise RuntimeError('Resource was not created; skipping adding authorizations')
 
-            logger.info('With authorizations:')
-            for mode, agents in args.authorizations:
-                logger.info(f'  {mode.capitalize()}: {join_terms(agents)}')
+@click.command(help='Create a resource in the repository')
+@option.data_properties(
+    help='An RDF data property to set on the newly created resource; VALUE is treated as a Literal; repeatable.',
+)
+@option.object_properties(
+    help=(
+        'An RDF object property to set on the newly created resource; '
+        'VALUE is treated as a CURIE or URIRef; repeatable.'
+    ),
+)
+@option.types(
+    help=(
+        'RDF type to add to the newly created resource; equivalent to "-O rdf:type TYPE"; '
+        'TYPE is treated as a CURIE or URIRef; repeatable.'
+    ),
+)
+@click.option(
+    '--collection',
+    'collection_name',
+    help='Shortcut for "-T pcdm:collection -D dcterms:title NAME".',
+    metavar='NAME',
+)
+@click.option(
+    '--authorize',
+    '--auth',
+    'authorizations',
+    type=(str, str),
+    callback=create_authorization_operations,
+    multiple=True,
+    help=(
+        'add an authorization to the new resource ACL; MODE is read, write, append, or control; '
+        'AGENT is a comma-separated list of CURIEs; repeatable'
+    ),
+    metavar='MODE AGENT',
+)
+@click.option(
+    '--archival-group',
+    help='Create this resource as an Archival Group (Fedora 6+ only).',
+    is_flag=True,
+)
+@click.option(
+    '--container',
+    help=(
+        'Parent container for the new resource; use this to create a new resource '
+        'with a repository-generated identifier.'
+    ),
+    metavar='PATH',
+)
+@click.argument('path', help='Path to the new resource.', required=False)
+@click.help_option('--help', '-h')
+@click.pass_context
+def create_command(
+    ctx: click.Context,
+    data_properties: list[tuple[str, str]],
+    object_properties: list[tuple[str, str]],
+    types: list[str],
+    collection_name: str | None,
+    authorizations: list[AuthorizationOperation],
+    archival_group: bool,
+    container: str | None,
+    path: str | None,
+):
+    properties: list[tuple[URIRef, Literal | URIRef]] = [
+        *(parse_data_property(p, o) for p, o in data_properties),
+        *(parse_object_property(p, o) for p, o in object_properties),
+    ]
 
-            repository_resource = self.context.repo.get_resource(resource.uri)
-            operations = [AuthorizationOperation(mode=AccessMode[mode.upper()], op='add', agents=agents) for mode, agents in args.authorizations]
+    if collection_name is not None:
+        properties.append((rdf.type, pcdm.Collection))
+        properties.append((dcterms.title, Literal(collection_name)))
 
-            apply_authorization_operations(repository_resource, operations)
+    for rdf_type in types:
+        properties.append((rdf.type, uri_or_curie(rdf_type)))
+
+    graph = Graph(namespace_manager=manager)
+    for p, o in properties:
+        graph.add((URIRef(''), p, o))
+
+    if path is not None:
+        resource = ctx.obj.client.create_at_path(Path(path), graph, archival_group=archival_group)
+    elif container is not None:
+        resource = ctx.obj.client.create_in_container(Path(container), graph, archival_group=archival_group)
+    else:
+        raise RuntimeError('Must specify either a PATH argument or a --container option')
+
+    if authorizations:
+        if resource is None:
+            raise RuntimeError('Resource was not created; skipping adding authorizations')
+
+        logger.info('With authorizations:')
+        for authorization in authorizations:
+            logger.info(f'  {authorization.mode.name.capitalize()}: {join_terms(authorization.agents)}')
+
+        repository_resource = ctx.obj.repo.get_resource(resource.uri)
+
+        apply_authorization_operations(repository_resource, authorizations)

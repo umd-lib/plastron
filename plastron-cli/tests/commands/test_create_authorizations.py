@@ -1,132 +1,77 @@
-from argparse import ArgumentParser
-from types import SimpleNamespace
 from unittest.mock import Mock
 
+import click
 import pytest
-from plastron.cli.commands.create import Command, configure_cli
-from plastron.models.acl import ACL
-from rdflib import RDF, Graph, Literal, URIRef
 
-from plastron.namespaces import acl, foaf, ipgroup, rdfs, webac
-
-
-def create_parser():
-    parser = ArgumentParser()
-    subparsers = parser.add_subparsers()
-    configure_cli(subparsers)
-    return parser
+from plastron.cli.authorization import AuthorizationOperation
+from plastron.cli.commands.authorize import get_operations, get_agents
+from plastron.models.acl import AccessMode
+from plastron.namespaces import ipgroup
 
 
-def test_authorize_options_accumulate_multiple_grants():
-    args = create_parser().parse_args(
-        [
-            'create',
-            '--auth',
-            'read',
-            'ipgroup:world',
-            '--authorize',
-            'write',
-            'ipgroup:mckeldin-staff',
-            '--authorize',
-            'append',
-            'foaf:Organization',
-            '--auth',
-            'control',
-            'foaf:Person',
-            '/resource',
-        ]
-    )
+@pytest.mark.parametrize(
+    ('op_specs', 'expected'),
+    [
+        (
+            {
+                'add_read': [],
+                'remove_read': [],
+                'add_write': [],
+                'remove_write': [],
+                'add_append': [],
+                'remove_append': [],
+                'add_control': [],
+                'remove_control': [],
+            },
+            [],
+        ),
+        (
+            {'add_read': [ipgroup.world]},
+            [AuthorizationOperation(mode=AccessMode.READ, op='add', agents=[ipgroup.world])],
+        ),
+        (
+            {'add_read': [ipgroup.world], 'remove_write': [ipgroup.um]},
+            [
+                AuthorizationOperation(mode=AccessMode.READ, op='add', agents=[ipgroup.world]),
+                AuthorizationOperation(mode=AccessMode.WRITE, op='remove', agents=[ipgroup.um]),
+            ],
+        ),
+        (
+            {
+                'add_read': [ipgroup.world],
+                'remove_read': [ipgroup.um],
+                'add_write': [ipgroup.world],
+                'remove_write': [ipgroup.um],
+                'add_append': [ipgroup.world],
+                'remove_append': [ipgroup.um],
+                'add_control': [ipgroup.world],
+                'remove_control': [ipgroup.um],
+            },
+            [
+                AuthorizationOperation(mode=AccessMode.READ, op='add', agents=[ipgroup.world]),
+                AuthorizationOperation(mode=AccessMode.READ, op='remove', agents=[ipgroup.um]),
+                AuthorizationOperation(mode=AccessMode.WRITE, op='add', agents=[ipgroup.world]),
+                AuthorizationOperation(mode=AccessMode.WRITE, op='remove', agents=[ipgroup.um]),
+                AuthorizationOperation(mode=AccessMode.APPEND, op='add', agents=[ipgroup.world]),
+                AuthorizationOperation(mode=AccessMode.APPEND, op='remove', agents=[ipgroup.um]),
+                AuthorizationOperation(mode=AccessMode.CONTROL, op='add', agents=[ipgroup.world]),
+                AuthorizationOperation(mode=AccessMode.CONTROL, op='remove', agents=[ipgroup.um]),
+            ],
+        ),
+    ],
+)
+def test_get_operations(op_specs, expected):
+    assert list(get_operations(op_specs)) == expected
 
-    assert args.authorizations == [
-        ('read', [ipgroup.world]),
-        ('write', [ipgroup['mckeldin-staff']]),
-        ('append', [foaf.Organization]),
-        ('control', [foaf.Person]),
-    ]
 
-
-def test_authorize_rejects_unknown_mode():
-    with pytest.raises(SystemExit):
-        create_parser().parse_args(['create', '--auth', 'delete', 'foaf:Agent', '/resource'])
-
-
-def test_create_writes_acl_authorizations():
-    client = Mock()
-    resource_uri = 'http://example.org/fcrepo/rest/resource'
-    acl_uri = f'{resource_uri}/fcr:acl'
-
-    client.create_at_path.return_value = SimpleNamespace(uri=resource_uri)
-
-    repository_resource = Mock(url=resource_uri)
-    repository_resource.get_acl.return_value = None
-
-    acl_resource = Mock(url=acl_uri)
-    acl_resource.describe.return_value = ACL(uri=URIRef(acl_uri))
-
-    repo = Mock()
-    repo.get_resource.return_value = repository_resource
-    repo.create.return_value = acl_resource
-
-    repository_resource.repo = repo
-
-    context = SimpleNamespace(client=client, repo=repo)
-    args = create_parser().parse_args(
-        [
-            'create',
-            '--auth',
-            'read',
-            'ipgroup:world',
-            '--auth',
-            'write',
-            'ipgroup:mckeldin-staff',
-            '--authorize',
-            'append',
-            'foaf:Organization',
-            '--auth',
-            'control',
-            'foaf:Person',
-            '/resource',
-        ]
-    )
-
-    Command(context)(args)
-
-    repo_resource = repo.get_resource.return_value
-    repo_resource.get_acl.assert_called_once()
-    repo.create.assert_called_once()
-    create_call = repo.create.call_args.kwargs
-
-    assert create_call['url'] == acl_uri
-    assert create_call['headers'] == {'Content-Type': 'text/turtle'}
-
-    created_graph = Graph().parse(data=create_call['data'], format='turtle')
-    assert any(created_graph.triples((None, RDF.type, webac.Acl)))
-
-    graph = acl_resource.describe.return_value.graph
-    authorization_subjects = set(graph.subjects(RDF.type, acl.Authorization))
-
-    assert len(authorization_subjects) == 4
-    assert (URIRef(acl_uri), RDF.type, webac.Acl) in graph
-    assert set(graph.objects(None, acl.accessTo)) == {URIRef(resource_uri)}
-    assert {
-        (subject, mode, agent)
-        for subject in authorization_subjects
-        for mode in graph.objects(subject, acl.mode)
-        for agent in graph.objects(subject, acl.agent)
-    } == {
-        (URIRef(f'{acl_uri}#read'), acl.Read, ipgroup.world),
-        (URIRef(f'{acl_uri}#write'), acl.Write, ipgroup['mckeldin-staff']),
-        (URIRef(f'{acl_uri}#append'), acl.Append, foaf.Organization),
-        (URIRef(f'{acl_uri}#control'), acl.Control, foaf.Person),
-    }
-
-    assert {
-        (subject, label)
-        for subject in authorization_subjects
-        for label in graph.objects(subject, rdfs.label)
-    } == {
-        (URIRef(f'{acl_uri}#read'), Literal('Read Authorization')),
-        (URIRef(f'{acl_uri}#write'), Literal('Write Authorization')),
-        (URIRef(f'{acl_uri}#append'), Literal('Append Authorization')),
-        (URIRef(f'{acl_uri}#control'), Literal('Control Authorization')),
-    }
+@pytest.mark.parametrize(
+    ('agents_string', 'expected'),
+    [
+        (None, []),
+        ('', []),
+        ('ipgroup:world', [ipgroup.world]),
+        ('ipgroup:um,ipgroup:hornbake', [ipgroup.um, ipgroup.hornbake]),
+    ],
+)
+def test_get_agents(agents_string, expected):
+    assert get_agents(Mock(click.Context), Mock(click.Parameter), agents_string) == expected

@@ -14,6 +14,7 @@ readme = "README.md"
 requires-python = ">= 3.10"
 dependencies = [
     "BeautifulSoup4",
+    "click>=8.5.0",
     "lxml",
     "Pillow",
     "plastron-jobs",
@@ -29,13 +30,33 @@ dynamic = ["version"]
 
 [dependency-groups]
 dev = [
-    "pytest",
+    "pytest>=9.0",
     "pytest-cov",
+    "responses",
     "ruff",
 ]
 
 [project.scripts]
-plastron = "plastron.cli:main"
+plastron = "plastron.cli:plastron_command"
+
+[project.entry-points.plastron_commands]
+attach = "plastron.cli.commands.attach:attach_command"
+authorize = "plastron.cli.commands.authorize:authorize_command"
+create = "plastron.cli.commands.create:create_command"
+delete = "plastron.cli.commands.delete:delete_command"
+export = "plastron.cli.commands.export:export_command"
+find = "plastron.cli.commands.find:find_command"
+fixpageorder = "plastron.cli.commands.fixpageorder:fixpageorder_command"
+fixitycheck = "plastron.cli.commands.fixitycheck:fixitycheck_command"
+import = "plastron.cli.commands.importcommand:import_command"
+ls = "plastron.cli.commands.list:ls_command"
+ping = "plastron.cli.commands.ping:ping_command"
+publish = "plastron.cli.commands.publish:publish_command"
+reindex = "plastron.cli.commands.reindex:reindex_command"
+replace = "plastron.cli.commands.replace:replace_command"
+set = "plastron.cli.commands.set:set_command"
+unpublish = "plastron.cli.commands.unpublish:unpublish_command"
+update = "plastron.cli.commands.update:update_command"
 
 [build-system]
 requires = ["setuptools>=66.1.0"]
@@ -44,5 +65,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.dynamic]
 version = { "file" = "VERSION" }
 
-[tool.pytest.ini_options]
+[tool.pytest]
 markers = ['jobs_dir']
+# these warnings are coming from third-party code
+filterwarnings = [
+    "ignore:ConjunctiveGraph is deprecated:DeprecationWarning",
+    "ignore::pyparsing.PyparsingDeprecationWarning",
+]
